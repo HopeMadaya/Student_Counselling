@@ -1,0 +1,1 @@
+export { AdminWorkspace as default } from './WorkspacePanels';

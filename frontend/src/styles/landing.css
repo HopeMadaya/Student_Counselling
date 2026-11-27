@@ -1,0 +1,545 @@
+.landing-page {
+  min-height: 100vh;
+  overflow: hidden;
+  color: #233346;
+  background: #fbfaf7;
+}
+
+.landing-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 82px;
+  padding: 10px clamp(20px, 6vw, 88px);
+  border-bottom: 1px solid rgba(0, 33, 71, 0.08);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(14px);
+}
+
+.landing-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--navy);
+}
+
+.landing-brand:hover {
+  color: var(--navy);
+}
+
+.landing-brand img {
+  width: 58px;
+  height: 58px;
+  padding: 2px;
+  border: 1px solid rgba(212, 175, 55, 0.65);
+  border-radius: 12px;
+  background: white;
+  object-fit: contain;
+}
+
+.landing-brand span {
+  display: grid;
+  line-height: 1.15;
+}
+
+.landing-brand strong {
+  font-size: 0.9rem;
+  letter-spacing: 0.04em;
+}
+
+.landing-brand small {
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+}
+
+.landing-nav {
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 2.4vw, 34px);
+}
+
+.landing-nav > a:not(.btn) {
+  color: #435568;
+  font-size: 0.86rem;
+  font-weight: 650;
+  transition: color 160ms ease;
+}
+
+.landing-nav > a:not(.btn):hover {
+  color: var(--ucu-blue);
+}
+
+.landing-nav .btn {
+  min-height: 42px;
+  padding-inline: 20px;
+}
+
+.landing-hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: min(690px, calc(100svh - 82px));
+  padding: 80px clamp(24px, 8vw, 128px);
+  overflow: hidden;
+  color: white;
+  background-color: var(--navy);
+  background-image:
+    linear-gradient(90deg, rgba(0, 25, 54, 0.97) 0%, rgba(0, 33, 71, 0.9) 42%, rgba(0, 33, 71, 0.38) 100%),
+    url('/counselling-session.png');
+  background-position: center, center 46%;
+  background-size: cover;
+}
+
+.landing-hero::before {
+  position: absolute;
+  inset: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 24px;
+  content: '';
+  pointer-events: none;
+}
+
+.landing-hero-content {
+  position: relative;
+  z-index: 1;
+  width: min(680px, 68%);
+  animation: landing-rise 650ms ease-out both;
+}
+
+.landing-eyebrow,
+.landing-hero-trust {
+  font-size: 0.75rem;
+  font-weight: 750;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.landing-eyebrow {
+  color: #a97900;
+}
+
+.landing-hero .landing-eyebrow {
+  color: #f3d577;
+}
+
+.landing-hero h1 {
+  max-width: 720px;
+  margin: 18px 0 20px;
+  color: white;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(3rem, 6vw, 5.4rem);
+  font-weight: 600;
+  letter-spacing: -0.05em;
+  line-height: 0.99;
+}
+
+.landing-hero-copy {
+  max-width: 565px;
+  color: #d7e5f0;
+  font-size: clamp(1rem, 1.6vw, 1.18rem);
+  line-height: 1.7;
+}
+
+.landing-hero-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin-top: 30px;
+}
+
+.landing-hero-actions .btn {
+  min-height: 50px;
+  padding-inline: 24px;
+}
+
+.landing-secondary-action {
+  color: white;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.landing-secondary-action:hover {
+  color: #f3d577;
+}
+
+.landing-secondary-action span {
+  display: inline-block;
+  margin-left: 6px;
+  transition: transform 160ms ease;
+}
+
+.landing-secondary-action:hover span {
+  transform: translateY(3px);
+}
+
+.landing-hero-trust {
+  margin-top: 36px;
+  color: #c5d5e4;
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+}
+
+.landing-hero-trust span {
+  padding-inline: 6px;
+  color: #f3d577;
+}
+
+.landing-hero-note {
+  position: absolute;
+  right: clamp(30px, 8vw, 120px);
+  bottom: 13%;
+  z-index: 1;
+  width: min(285px, 24vw);
+  padding: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 18px;
+  color: #fff;
+  background: rgba(0, 33, 71, 0.55);
+  box-shadow: 0 20px 45px rgba(0, 0, 0, 0.2);
+  backdrop-filter: blur(12px);
+  animation: landing-rise 700ms 120ms ease-out both, landing-drift 5s 900ms ease-in-out infinite;
+}
+
+.landing-note-icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  margin-bottom: 14px;
+  place-items: center;
+  border-radius: 12px;
+  color: var(--navy);
+  background: #f3d577;
+  font-size: 1.2rem;
+}
+
+.landing-note-label {
+  margin-bottom: 5px;
+  color: #f3d577;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.landing-hero-note > p:last-child {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.25rem;
+  line-height: 1.35;
+}
+
+.landing-how {
+  padding: 96px clamp(24px, 8vw, 128px) 100px;
+  background:
+    radial-gradient(circle at 5% 90%, rgba(230, 0, 126, 0.055), transparent 19rem),
+    #fbfaf7;
+}
+
+.landing-section-heading {
+  max-width: 660px;
+  margin: 0 auto 38px;
+  text-align: center;
+}
+
+.landing-section-heading h2,
+.landing-privacy h2 {
+  margin: 10px 0;
+  color: var(--navy);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(2rem, 4vw, 3.1rem);
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+}
+
+.landing-section-heading > p:last-child {
+  color: var(--text-muted);
+}
+
+.landing-step-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  width: min(1120px, 100%);
+  margin: 0 auto;
+}
+
+.landing-step-card {
+  min-height: 200px;
+  padding: 26px;
+  border: 1px solid #e4e9ec;
+  border-radius: 16px;
+  background: white;
+  box-shadow: 0 12px 35px rgba(0, 33, 71, 0.045);
+  transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.landing-step-card:hover {
+  transform: translateY(-5px);
+  border-color: #cbd9e4;
+  box-shadow: 0 20px 42px rgba(0, 33, 71, 0.1);
+}
+
+.landing-step-number {
+  display: inline-grid;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 22px;
+  place-items: center;
+  border-radius: 13px;
+  color: #0759a5;
+  background: #e8f2fb;
+  font-size: 0.75rem;
+  font-weight: 850;
+}
+
+.landing-step-card:nth-child(2) .landing-step-number {
+  color: #a01661;
+  background: #fce8f3;
+}
+
+.landing-step-card:nth-child(3) .landing-step-number {
+  color: #087a51;
+  background: #e6f5ed;
+}
+
+.landing-step-card h3 {
+  margin-bottom: 8px;
+  color: var(--navy);
+  font-size: 1.05rem;
+}
+
+.landing-step-card p {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  line-height: 1.65;
+}
+
+.landing-privacy {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 22px;
+  width: min(1120px, calc(100% - 48px));
+  margin: 0 auto 90px;
+  padding: 30px clamp(22px, 4vw, 44px);
+  border: 1px solid #e6d9bb;
+  border-radius: 20px;
+  background:
+    radial-gradient(circle at 100% 0, rgba(7, 155, 88, 0.11), transparent 16rem),
+    linear-gradient(115deg, #fff8e6 0%, #fff 58%);
+}
+
+.privacy-mark {
+  display: grid;
+  width: 58px;
+  height: 58px;
+  place-items: center;
+  border-radius: 18px;
+  color: #876300;
+  background: #f6e5ad;
+  font-size: 1.6rem;
+}
+
+.landing-privacy h2 {
+  margin: 4px 0;
+  font-size: clamp(1.6rem, 3vw, 2.25rem);
+}
+
+.landing-privacy p:last-child {
+  max-width: 660px;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.landing-privacy-link {
+  color: var(--navy);
+  font-size: 0.88rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.landing-privacy-link span {
+  display: inline-block;
+  margin-left: 4px;
+  transition: transform 160ms ease;
+}
+
+.landing-privacy-link:hover span {
+  transform: translateX(4px);
+}
+
+.landing-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 24px clamp(24px, 8vw, 128px);
+  color: #d7e1ed;
+  background: var(--navy);
+  font-size: 0.78rem;
+}
+
+.landing-footer a {
+  color: #f3d577;
+  font-weight: 700;
+}
+
+@keyframes landing-rise {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes landing-drift {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-7px); }
+}
+
+@media (max-width: 920px) {
+  .landing-hero {
+    min-height: 630px;
+    background-position: center, 58% center;
+  }
+
+  .landing-hero-content {
+    width: min(660px, 78%);
+  }
+
+  .landing-hero-note {
+    right: 5%;
+    bottom: 7%;
+    width: 230px;
+  }
+
+  .landing-privacy {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .landing-privacy-link {
+    grid-column: 2;
+  }
+}
+
+@media (max-width: 640px) {
+  .landing-header {
+    min-height: 70px;
+    padding-inline: 16px;
+  }
+
+  .landing-brand img {
+    width: 48px;
+    height: 48px;
+  }
+
+  .landing-nav {
+    gap: 12px;
+  }
+
+  .landing-nav > a[href^="#"] {
+    display: none;
+  }
+
+  .landing-nav .btn {
+    min-height: 38px;
+    padding-inline: 12px;
+    font-size: 0.8rem;
+  }
+
+  .landing-nav .landing-signin {
+    font-size: 0.8rem;
+  }
+
+  .landing-hero {
+    min-height: 710px;
+    align-items: flex-start;
+    padding: 74px 26px 240px;
+    background-image:
+      linear-gradient(180deg, rgba(0, 25, 54, 0.96) 0%, rgba(0, 33, 71, 0.86) 53%, rgba(0, 33, 71, 0.3) 100%),
+      url('/counselling-session.png');
+    background-position: center, 90% bottom;
+    background-size: auto, auto 50%;
+    background-repeat: no-repeat;
+  }
+
+  .landing-hero::before {
+    inset: 10px;
+    border-radius: 18px;
+  }
+
+  .landing-hero-content {
+    width: 100%;
+  }
+
+  .landing-hero h1 {
+    font-size: clamp(2.8rem, 13vw, 4.2rem);
+  }
+
+  .landing-hero-trust {
+    max-width: 330px;
+    line-height: 1.8;
+  }
+
+  .landing-hero-note {
+    right: 24px;
+    bottom: 28px;
+    width: min(250px, 72%);
+    padding: 16px;
+  }
+
+  .landing-note-icon {
+    width: 32px;
+    height: 32px;
+    margin-bottom: 8px;
+  }
+
+  .landing-how {
+    padding: 70px 20px;
+  }
+
+  .landing-step-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .landing-step-card {
+    min-height: 0;
+    padding: 22px;
+  }
+
+  .landing-step-number {
+    margin-bottom: 14px;
+  }
+
+  .landing-privacy {
+    grid-template-columns: 1fr;
+    gap: 14px;
+    width: calc(100% - 32px);
+    margin-bottom: 58px;
+    padding: 24px;
+  }
+
+  .landing-privacy-link {
+    grid-column: auto;
+  }
+
+  .landing-footer {
+    flex-direction: column;
+    gap: 8px;
+    padding: 22px 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-hero-content,
+  .landing-hero-note {
+    animation: none;
+  }
+
+  .landing-step-card,
+  .landing-secondary-action span,
+  .landing-privacy-link span {
+    transition: none;
+  }
+}

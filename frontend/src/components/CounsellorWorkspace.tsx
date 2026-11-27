@@ -1,0 +1,1 @@
+export { CounsellorWorkspace as default } from './WorkspacePanels';

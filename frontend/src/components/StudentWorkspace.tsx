@@ -1,0 +1,1 @@
+export { StudentWorkspace as default } from './WorkspacePanels';
