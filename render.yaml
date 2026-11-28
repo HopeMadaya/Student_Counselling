@@ -4,7 +4,7 @@ services:
     runtime: node
     rootDir: backend
     plan: free
-    buildCommand: npm ci
+    buildCommand: npm ci && npm run db:migrate
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:

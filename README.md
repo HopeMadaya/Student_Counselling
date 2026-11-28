@@ -81,7 +81,7 @@ Use a managed MySQL service for production, not a local XAMPP instance. Set the 
 
 Render also needs a generated `JWT_SECRET`, `COOKIE_SECURE=true`, and the SMTP settings described above. Production authentication cookies use `SameSite=None; Secure` because the default Vercel and Render hostnames are cross-site. For browsers that restrict third-party cookies, use custom frontend/API hostnames under the same registered domain. Configure a TURN provider for reliable calls on networks that block direct peer connections.
 
-Run `npm run db:migrate` once against the production database before enabling sign-in. Do not run `npm run db:seed` in production: it creates public, predictable demo credentials. Keep all service credentials in the hosting providers' environment settings; never commit `.env` files. Keep the GitHub repository under the project owner's account so project history and commits appear on that profile.
+The Render Blueprint runs `npm run db:migrate` during each build, so configure the Aiven database environment variables before deploying. The migration script is repeatable and does not create accounts. For other hosts, run `npm run db:migrate` once against the production database before enabling sign-in. Do not run `npm run db:seed` in production: it creates public, predictable demo credentials. Keep all service credentials in the hosting providers' environment settings; never commit `.env` files. Keep the GitHub repository under the project owner's account so project history and commits appear on that profile.
 
 ### Email delivery setup
 
