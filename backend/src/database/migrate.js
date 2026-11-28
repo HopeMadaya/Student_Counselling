@@ -345,8 +345,8 @@ async function migrate() {
 
     console.log('\\n✅ Migration completed successfully');
   } catch (err) {
-    console.error('Migration failed:', err.message);
-    process.exit(1);
+    console.error('Migration failed:', err);
+    process.exitCode = 1;
   } finally {
     if (connection) await connection.end();
   }
