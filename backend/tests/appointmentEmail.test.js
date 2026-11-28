@@ -115,6 +115,28 @@ describe('appointment email notifications', () => {
     )).toBe(true);
   });
 
+  test('retries a reminder only for the participant without a sent email log', async () => {
+    const sendMail = jest.fn().mockResolvedValue({ accepted: ['counsellor@example.test'] });
+    nodemailer.createTransport.mockReturnValue({ sendMail, close: jest.fn() });
+    pool.query.mockImplementation(async (sql) => {
+      if (sql.includes('SELECT recipient_email')) {
+        return [[{ recipient_email: 'STUDENT@example.test' }]];
+      }
+      return [{ insertId: 1 }];
+    });
+
+    const result = await sendAppointmentStatusEmails({
+      ...appointmentDetails,
+      event: 'reminder_10_minutes',
+      skipSentRecipients: true,
+    });
+
+    expect(result).toEqual({ status: 'sent', sentCount: 2, failedCount: 0 });
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    expect(sendMail.mock.calls[0][0].to).toBe('counsellor@example.test');
+    expect(pool.query).toHaveBeenCalledTimes(2);
+  });
+
   test('reports and logs both failures when SMTP cannot be configured', async () => {
     const logError = jest.spyOn(console, 'error').mockImplementation(() => {});
     nodemailer.createTransport.mockImplementation(() => {

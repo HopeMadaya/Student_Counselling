@@ -74,6 +74,8 @@ const bookingStages = [
   { number: 4, label: 'Review' },
 ] as const;
 
+const appointmentDurationMs = 60 * 60 * 1000;
+
 function initialAnalyticsRange() {
   const end = new Date();
   const start = new Date(end);
@@ -327,7 +329,12 @@ function AppointmentCard({
 
 export function StudentWorkspace() {
   const [counsellors, setCounsellors] = useState<Counsellor[]>([]);
-  const [timeResults, setTimeResults] = useState<{ counsellor: Counsellor; slot: AvailabilitySlot }[]>([]);
+  const [timeResults, setTimeResults] = useState<{
+    counsellor: Counsellor;
+    slot: AvailabilitySlot;
+    appointmentStartTime: string;
+    appointmentEndTime: string;
+  }[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [counsellorSearch, setCounsellorSearch] = useState('');
   const [selectedSpecialisation, setSelectedSpecialisation] = useState('');
@@ -353,7 +360,7 @@ export function StudentWorkspace() {
   });
   const [activeSession, setActiveSession] = useState<{ appointmentId: number; callMode: 'audio' | 'video' } | null>(null);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setError('');
     try {
       const [people, requests] = await Promise.all([workspaceService.counsellors(), workspaceService.appointments()]);
@@ -364,9 +371,9 @@ export function StudentWorkspace() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  useEffect(() => { void load(); }, []);
+  useEffect(() => { void load(); }, [load]);
   useEffect(() => {
     const target = appointments.find((appointment) => appointment.id === rescheduleAppointmentId);
     if (!target) {
@@ -386,8 +393,11 @@ export function StudentWorkspace() {
       setHasSearchedTime(false);
       setBookingStep(1);
     });
+    socket.on('notification:new', (notification: WorkspaceNotification) => {
+      if (notification.type === 'appointment') void load();
+    });
     return () => { socket.disconnect(); };
-  }, []);
+  }, [load]);
   useEffect(() => {
     const target = appointments.find((appointment) => appointment.id === rescheduleAppointmentId);
     if (target) {
@@ -406,6 +416,9 @@ export function StudentWorkspace() {
       setError('Choose a future date and time to search.');
       return;
     }
+    const appointmentEndTime = requestedTime + appointmentDurationMs;
+    const appointmentStartIso = new Date(requestedTime).toISOString();
+    const appointmentEndIso = new Date(appointmentEndTime).toISOString();
 
     setSearchingTime(true);
     setError('');
@@ -418,8 +431,13 @@ export function StudentWorkspace() {
       const results = (await Promise.all(counsellors.map(async (counsellor) => {
         const availableSlots = await workspaceService.slots(counsellor.id);
         return availableSlots
-          .filter((slot) => slotTimestamp(slot.startTime) <= requestedTime && slotTimestamp(slot.endTime) > requestedTime)
-          .map((slot) => ({ counsellor, slot }));
+          .filter((slot) => slotTimestamp(slot.startTime) <= requestedTime && slotTimestamp(slot.endTime) >= appointmentEndTime)
+          .map((slot) => ({
+            counsellor,
+            slot,
+            appointmentStartTime: appointmentStartIso,
+            appointmentEndTime: appointmentEndIso,
+          }));
       }))).flat().sort((first, second) => first.counsellor.firstName.localeCompare(second.counsellor.firstName));
       setTimeResults(results);
       setHasSearchedTime(true);
@@ -442,7 +460,17 @@ export function StudentWorkspace() {
     setError('');
     setMessage('');
     try {
-      const result = await workspaceService.requestAppointment({ slotId: Number(selectedSlot), reasonCategory, studentNotes });
+      const selectedAppointment = timeResults.find(({ slot }) => String(slot.id) === selectedSlot);
+      if (!selectedAppointment) {
+        setError('Choose an available counsellor and time before requesting an appointment.');
+        return;
+      }
+      const result = await workspaceService.requestAppointment({
+        slotId: Number(selectedSlot),
+        startTime: selectedAppointment.appointmentStartTime,
+        reasonCategory,
+        studentNotes,
+      });
       setMessage(appointmentEmailMessage('Request sent. It will appear as pending until your counsellor reviews it.', result.emailNotifications));
       setSelectedSlot('');
       setStudentNotes('');
@@ -500,9 +528,12 @@ export function StudentWorkspace() {
   const visibleTimeResults = timeResults.filter(({ counsellor }) => visibleCounsellors.some((item) => item.id === counsellor.id));
   const selectedResult = timeResults.find(({ slot }) => String(slot.id) === selectedSlot);
   const selected = selectedResult?.counsellor;
-  const upcoming = appointments.filter((appointment) => ['pending', 'confirmed', 'rescheduled'].includes(appointment.status));
+  const isUpcomingAppointment = (appointment: Appointment) =>
+    ['pending', 'confirmed', 'rescheduled'].includes(appointment.status)
+    && appointment.isUpcoming === 1;
+  const upcoming = appointments.filter(isUpcomingAppointment);
   const nextAppointment = upcoming.slice().sort((first, second) => slotTimestamp(first.startTime) - slotTimestamp(second.startTime))[0];
-  const appointmentHistory = appointments.filter((appointment) => !['pending', 'confirmed', 'rescheduled'].includes(appointment.status));
+  const appointmentHistory = appointments.filter((appointment) => !isUpcomingAppointment(appointment));
 
   return (
     <>
@@ -557,8 +588,12 @@ export function StudentWorkspace() {
                   <span className="booking-success-icon" aria-hidden="true">✓</span>
                   <p className="workspace-eyebrow">Appointment request</p>
                   <h3>Request received</h3>
+                  <div className="appointment-titleline">
+                    <span>Current status</span>
+                    <StatusLabel status="pending" />
+                  </div>
                   <p>{message}</p>
-                  <p>Check your appointments for status updates from your counsellor.</p>
+                  <p>Your dashboard will update when the counsellor reviews your request.</p>
                   <button className="btn btn-outline" type="button" onClick={() => {
                     setBookingConfirmation(false);
                     setMessage('');
@@ -610,7 +645,7 @@ export function StudentWorkspace() {
                   </select>
                 </div>
                 <div className="counsellor-card-list">
-                  {visibleTimeResults.map(({ counsellor, slot }) => (
+                  {visibleTimeResults.map(({ counsellor, slot, appointmentStartTime, appointmentEndTime }) => (
                     <article className="counsellor-choice-card" key={slot.id}>
                       <div className="counsellor-choice-heading">
                         <div className="counsellor-avatar" aria-hidden="true">{counsellor.firstName.slice(0, 1)}{counsellor.lastName.slice(0, 1)}</div>
@@ -618,7 +653,7 @@ export function StudentWorkspace() {
                       </div>
                       <p className="counsellor-introduction">{counsellor.bio || 'Here to listen and help you explore practical next steps.'}</p>
                       <div className="tag-list">{counsellor.specialisations.map((item) => <span className="specialty-tag" key={item}>{item}</span>)}</div>
-                      <div className="counsellor-available-time"><span aria-hidden="true">◷</span><div><small>Available at your selected time</small><strong>{formatDateTime(slot.startTime)} – {formatDateTime(slot.endTime)}</strong></div></div>
+                      <div className="counsellor-available-time"><span aria-hidden="true">◷</span><div><small>60-minute appointment at your selected time</small><strong>{formatDateTime(appointmentStartTime)} – {formatDateTime(appointmentEndTime)}</strong></div></div>
                       <button className="btn btn-outline" type="button" onClick={() => {
                         setSelectedSlot(String(slot.id));
                         setBookingStep(3);
@@ -638,7 +673,7 @@ export function StudentWorkspace() {
                 <div className="booking-step-heading"><p className="workspace-eyebrow">Step 3 of 4</p><h3>What would you like support with?</h3><p>Select the area that feels closest. You can add a private note or leave it blank.</p></div>
                 <div className="selected-counsellor-summary">
                   <span className="counsellor-avatar" aria-hidden="true">{selected.firstName.slice(0, 1)}{selected.lastName.slice(0, 1)}</span>
-                  <div><strong>{selected.title ? `${selected.title} ` : ''}{selected.firstName} {selected.lastName}</strong><span>{formatDateTime(selectedResult.slot.startTime)} – {formatDateTime(selectedResult.slot.endTime)}</span></div>
+                  <div><strong>{selected.title ? `${selected.title} ` : ''}{selected.firstName} {selected.lastName}</strong><span>{formatDateTime(selectedResult.appointmentStartTime)} – {formatDateTime(selectedResult.appointmentEndTime)}</span></div>
                   <button type="button" className="text-button" onClick={() => setBookingStep(2)}>Change</button>
                 </div>
                 <label className="field-label" htmlFor="reason">Support area</label>
@@ -657,7 +692,7 @@ export function StudentWorkspace() {
                 <div className="booking-step-heading"><p className="workspace-eyebrow">Step 4 of 4</p><h3>Review your request</h3><p>Check these details before sending your appointment request.</p></div>
                 <dl className="booking-review">
                   <div><dt>Counsellor</dt><dd>{selected.title ? `${selected.title} ` : ''}{selected.firstName} {selected.lastName}</dd></div>
-                  <div><dt>Date and time</dt><dd>{formatDateTime(selectedResult.slot.startTime)} – {formatDateTime(selectedResult.slot.endTime)}</dd></div>
+                  <div><dt>Date and time</dt><dd>{formatDateTime(selectedResult.appointmentStartTime)} – {formatDateTime(selectedResult.appointmentEndTime)}</dd></div>
                   <div><dt>Support area</dt><dd>{reasonCategory}</dd></div>
                   <div><dt>Private note</dt><dd>{studentNotes.trim() || 'No note added.'}</dd></div>
                 </dl>

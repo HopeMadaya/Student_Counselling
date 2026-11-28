@@ -53,6 +53,8 @@ describe('appointment email event integration', () => {
     const conn = createConnection(async (sql) => {
       if (sql.includes('SELECT st.id, u.email')) return [[{ id: 4, email: 'student@example.test', firstName: 'Sam' }]];
       if (sql.includes('SELECT s.id, s.counsellor_id')) {
+        expect(sql).toContain('? > UTC_TIMESTAMP()');
+        expect(sql).toContain('u.is_verified = 1');
         return [[{
           id: 8,
           counsellor_id: 3,
@@ -72,19 +74,135 @@ describe('appointment email event integration', () => {
 
     await createAppointment({
       user: { id: 10, role: 'student' },
-      body: { slotId: 8, reasonCategory: 'Academic stress', studentNotes: '' },
+      body: { slotId: 8, startTime: '2099-03-01T10:00:00.000Z', reasonCategory: 'Academic stress', studentNotes: '' },
       ip: '127.0.0.1',
     }, response);
 
     expect(conn.commit).toHaveBeenCalledTimes(1);
+    expect(conn.query.mock.calls.some(([sql]) => sql.includes("VALUES (?, ?, ?, 'pending', ?, ?)"))).toBe(true);
     expect(response.status).toHaveBeenCalledWith(201);
     expect(sendAppointmentStatusEmails).toHaveBeenCalledWith(expect.objectContaining({
       appointmentId: 31,
       event: 'requested',
       student: { email: 'student@example.test', firstName: 'Sam' },
       counsellor: { email: 'counsellor@example.test', firstName: 'Alex' },
+      scheduledStartTime: '2099-03-01 10:00:00',
+      scheduledEndTime: '2099-03-01 11:00:00',
     }));
     expect(response.json.mock.calls[0][0].emailNotifications.sentCount).toBe(2);
+  });
+
+  test('sends an approval email to both participants when a counsellor confirms a request', async () => {
+    const conn = createConnection(async (sql) => {
+      if (sql.includes('SELECT a.id, a.status, a.slot_id')) {
+        return [[{
+          id: 31,
+          status: 'pending',
+          slot_id: 8,
+          student_user_id: 10,
+          counsellor_user_id: 20,
+          student_email: 'student@example.test',
+          student_first_name: 'Sam',
+          counsellor_email: 'counsellor@example.test',
+          counsellor_first_name: 'Alex',
+          scheduled_start_time: '2099-03-01 10:00:00',
+          scheduled_end_time: '2099-03-01 11:00:00',
+        }]];
+      }
+      return insertResult();
+    });
+    pool.getConnection.mockResolvedValue(conn);
+    const response = createResponse();
+
+    await updateAppointment({
+      user: { id: 20, role: 'counsellor' },
+      params: { id: '31' },
+      body: { action: 'approve' },
+      ip: '127.0.0.1',
+    }, response);
+
+    expect(conn.commit).toHaveBeenCalledTimes(1);
+    expect(conn.query.mock.calls.some(([sql, values]) =>
+      sql.includes('UPDATE appointments SET status = ? WHERE id = ?')
+      && values[0] === 'confirmed'
+    )).toBe(true);
+    expect(sendAppointmentStatusEmails).toHaveBeenCalledWith(expect.objectContaining({
+      appointmentId: 31,
+      event: 'approved',
+      student: { email: 'student@example.test', firstName: 'Sam' },
+      counsellor: { email: 'counsellor@example.test', firstName: 'Alex' },
+      scheduledStartTime: '2099-03-01 10:00:00',
+      scheduledEndTime: '2099-03-01 11:00:00',
+    }));
+    expect(response.json.mock.calls[0][0].status).toBe('confirmed');
+  });
+
+  test('rejects a slot the database reports as no longer in the future', async () => {
+    const conn = createConnection(async (sql) => {
+      if (sql.includes('SELECT st.id, u.email')) return [[{ id: 4, email: 'student@example.test', firstName: 'Sam' }]];
+      if (sql.includes('SELECT s.id, s.counsellor_id')) {
+        expect(sql).toContain('? > UTC_TIMESTAMP()');
+        return [[]];
+      }
+      return insertResult();
+    });
+    pool.getConnection.mockResolvedValue(conn);
+    const response = createResponse();
+
+    await createAppointment({
+      user: { id: 10, role: 'student' },
+      body: { slotId: 8, startTime: '2099-03-01T10:00:00.000Z', reasonCategory: 'Academic stress', studentNotes: '' },
+      ip: '127.0.0.1',
+    }, response);
+
+    expect(response.status).toHaveBeenCalledWith(409);
+    expect(conn.rollback).toHaveBeenCalledTimes(1);
+    expect(conn.commit).not.toHaveBeenCalled();
+    expect(sendAppointmentStatusEmails).not.toHaveBeenCalled();
+  });
+
+  test('books the selected hour and preserves remaining availability', async () => {
+    const conn = createConnection(async (sql) => {
+      if (sql.includes('SELECT st.id, u.email')) return [[{ id: 4, email: 'student@example.test', firstName: 'Sam' }]];
+      if (sql.includes('SELECT s.id, s.counsellor_id')) {
+        return [[{
+          id: 8,
+          counsellor_id: 3,
+          status: 'available',
+          start_time: '2099-03-01 09:00:00',
+          end_time: '2099-03-01 13:00:00',
+          notes: null,
+          counsellor_user_id: 20,
+          counsellor_email: 'counsellor@example.test',
+          counsellor_first_name: 'Alex',
+        }]];
+      }
+      if (sql.includes('INSERT INTO appointments')) return insertResult(31);
+      return insertResult();
+    });
+    pool.getConnection.mockResolvedValue(conn);
+    const response = createResponse();
+
+    await createAppointment({
+      user: { id: 10, role: 'student' },
+      body: { slotId: 8, startTime: '2099-03-01T10:00:00.000Z', reasonCategory: 'Exam anxiety', studentNotes: '' },
+      ip: '127.0.0.1',
+    }, response);
+
+    expect(conn.query).toHaveBeenCalledWith(
+      expect.stringContaining("SET start_time = ?, end_time = ?, status = 'booked'"),
+      ['2099-03-01 10:00:00', '2099-03-01 11:00:00', 8]
+    );
+    expect(conn.query).toHaveBeenCalledWith(
+      expect.stringContaining("VALUES (?, ?, ?, 'available', ?)"),
+      [3, '2099-03-01 09:00:00', '2099-03-01 10:00:00', null]
+    );
+    expect(conn.query).toHaveBeenCalledWith(
+      expect.stringContaining("VALUES (?, ?, ?, 'available', ?)"),
+      [3, '2099-03-01 11:00:00', '2099-03-01 13:00:00', null]
+    );
+    expect(conn.commit).toHaveBeenCalledTimes(1);
+    expect(response.status).toHaveBeenCalledWith(201);
   });
 
   test('sends cancellation email to both participants after cancellation commits', async () => {

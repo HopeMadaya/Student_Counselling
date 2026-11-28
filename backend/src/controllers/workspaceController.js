@@ -5,6 +5,10 @@ const { hashPassword } = require('../utils/password');
 const { validationResult } = require('express-validator');
 const { notifyUser, notifyAvailabilityChanged } = require('../sockets/realtime');
 const { sendAppointmentStatusEmails } = require('../utils/appointmentEmail');
+const { createCloudflareTurnIceServers } = require('../services/cloudflareTurn');
+const { createMeteredTurnIceServers } = require('../services/meteredTurn');
+
+const appointmentDurationMs = 60 * 60 * 1000;
 
 function sendError(res, message, status = 500) {
   return res.status(status).json({ success: false, message });
@@ -71,10 +75,11 @@ async function getCounsellors(req, res) {
               c.specialisations, c.years_experience AS yearsExperience
        FROM counsellors c
        JOIN users u ON u.id = c.user_id
-      WHERE u.role = 'counsellor' AND u.is_active = 1 AND c.is_accepting_appointments = 1
+      WHERE u.role = 'counsellor' AND u.is_active = 1 AND u.is_verified = 1
+        AND c.is_accepting_appointments = 1
        ORDER BY (
          SELECT COUNT(*) FROM availability_slots s
-         WHERE s.counsellor_id = c.id AND s.status = 'available' AND s.start_time > NOW()
+         WHERE s.counsellor_id = c.id AND s.status = 'available' AND s.end_time > UTC_TIMESTAMP()
        ) DESC, u.first_name, u.last_name`
     );
     res.json({ success: true, counsellors: rows.map((row) => ({
@@ -152,8 +157,9 @@ async function getAvailableSlots(req, res) {
        FROM availability_slots s
        JOIN counsellors c ON c.id = s.counsellor_id
        JOIN users u ON u.id = c.user_id
-       WHERE s.counsellor_id = ? AND s.status = 'available' AND s.start_time > NOW()
-         AND u.role = 'counsellor' AND u.is_active = 1 AND c.is_accepting_appointments = 1
+       WHERE s.counsellor_id = ? AND s.status = 'available' AND s.end_time > UTC_TIMESTAMP()
+         AND u.role = 'counsellor' AND u.is_active = 1 AND u.is_verified = 1
+         AND c.is_accepting_appointments = 1
        ORDER BY s.start_time LIMIT 100`,
       [counsellorId]
     );
@@ -187,6 +193,7 @@ async function getAppointments(req, res) {
     const [rows] = await pool.query(
       `SELECT a.id, a.status, ${reasonField}, ${noteField},
               a.created_at AS createdAt, s.start_time AS startTime, s.end_time AS endTime,
+              s.start_time > UTC_TIMESTAMP() AS isUpcoming,
               a.slot_id AS slotId, a.student_id AS studentId, a.counsellor_id AS counsellorId,
               cr.id AS changeRequestId, cr.proposed_slot_id AS proposedSlotId,
               ps.start_time AS proposedStartTime, ps.end_time AS proposedEndTime,
@@ -216,9 +223,13 @@ async function createAppointment(req, res) {
   const slotId = Number(req.body.slotId);
   const reasonCategory = String(req.body.reasonCategory || '').trim().slice(0, 100);
   const studentNotes = String(req.body.studentNotes || '').trim().slice(0, 500);
-  if (!Number.isInteger(slotId) || slotId < 1 || !reasonCategory) {
+  const requestedStart = new Date(req.body.startTime);
+  if (!Number.isInteger(slotId) || slotId < 1 || !reasonCategory || Number.isNaN(requestedStart.getTime())) {
     return sendError(res, 'Choose an available time and a reason for your request', 400);
   }
+  const requestedEnd = new Date(requestedStart.getTime() + appointmentDurationMs);
+  const requestedStartSql = requestedStart.toISOString().slice(0, 19).replace('T', ' ');
+  const requestedEndSql = requestedEnd.toISOString().slice(0, 19).replace('T', ' ');
 
   const conn = await pool.getConnection();
   try {
@@ -235,27 +246,49 @@ async function createAppointment(req, res) {
     }
 
     const [[slot]] = await conn.query(
-      `SELECT s.id, s.counsellor_id, s.status, s.start_time, s.end_time,
+      `SELECT s.id, s.counsellor_id, s.status, s.start_time, s.end_time, s.notes,
               c.user_id AS counsellor_user_id, u.email AS counsellor_email,
               u.first_name AS counsellor_first_name
        FROM availability_slots s
        JOIN counsellors c ON c.id = s.counsellor_id
        JOIN users u ON u.id = c.user_id
-      WHERE s.id = ? AND u.role = 'counsellor' AND u.is_active = 1 AND c.is_accepting_appointments = 1
+      WHERE s.id = ? AND s.status = 'available'
+        AND s.start_time <= ? AND s.end_time >= ? AND ? > UTC_TIMESTAMP()
+        AND u.role = 'counsellor' AND u.is_active = 1 AND u.is_verified = 1
+        AND c.is_accepting_appointments = 1
        FOR UPDATE`,
-      [slotId]
+      [slotId, requestedStartSql, requestedEndSql, requestedStartSql]
     );
-    if (!slot || slot.status !== 'available' || new Date(slot.start_time).getTime() <= Date.now()) {
+    if (!slot) {
       await conn.rollback();
       return sendError(res, 'That time is no longer available. Refresh the schedule and choose another.', 409);
     }
 
+    await conn.query(
+      `UPDATE availability_slots
+       SET start_time = ?, end_time = ?, status = 'booked'
+       WHERE id = ?`,
+      [requestedStartSql, requestedEndSql, slot.id]
+    );
+    if (slot.start_time < requestedStartSql) {
+      await conn.query(
+        `INSERT INTO availability_slots (counsellor_id, start_time, end_time, status, notes)
+         VALUES (?, ?, ?, 'available', ?)`,
+        [slot.counsellor_id, slot.start_time, requestedStartSql, slot.notes]
+      );
+    }
+    if (requestedEndSql < slot.end_time) {
+      await conn.query(
+        `INSERT INTO availability_slots (counsellor_id, start_time, end_time, status, notes)
+         VALUES (?, ?, ?, 'available', ?)`,
+        [slot.counsellor_id, requestedEndSql, slot.end_time, slot.notes]
+      );
+    }
     const [result] = await conn.query(
       `INSERT INTO appointments (student_id, counsellor_id, slot_id, status, reason_category, student_notes)
        VALUES (?, ?, ?, 'pending', ?, ?)`,
       [student.id, slot.counsellor_id, slot.id, reasonCategory, studentNotes || null]
     );
-    await conn.query("UPDATE availability_slots SET status = 'booked' WHERE id = ?", [slot.id]);
     await addNotifications(conn, [
       { userId: req.user.id, title: 'Request sent', message: 'Your appointment request is waiting for counsellor approval.', type: 'appointment' },
       { userId: slot.counsellor_user_id, title: 'New appointment request', message: 'A student requested an available counselling time.', type: 'appointment' },
@@ -268,8 +301,8 @@ async function createAppointment(req, res) {
       event: 'requested',
       student: { email: student.email, firstName: student.firstName },
       counsellor: { email: slot.counsellor_email, firstName: slot.counsellor_first_name },
-      scheduledStartTime: slot.start_time,
-      scheduledEndTime: slot.end_time,
+      scheduledStartTime: requestedStartSql,
+      scheduledEndTime: requestedEndSql,
     });
     res.status(201).json({
       success: true,
@@ -293,7 +326,7 @@ async function getAvailability(req, res) {
               s.status, s.notes
        FROM availability_slots s
        JOIN counsellors c ON c.id = s.counsellor_id
-       WHERE c.user_id = ? AND s.start_time > NOW()
+       WHERE c.user_id = ? AND s.end_time > UTC_TIMESTAMP()
        ORDER BY s.start_time LIMIT 200`,
       [req.user.id]
     );
@@ -530,10 +563,10 @@ async function requestReschedule(req, res) {
     }
     const [[slot]] = await conn.query(
       `SELECT id, start_time, end_time, status FROM availability_slots
-       WHERE id = ? AND counsellor_id = ? FOR UPDATE`,
+       WHERE id = ? AND counsellor_id = ? AND start_time > UTC_TIMESTAMP() FOR UPDATE`,
       [proposedSlotId, appointment.counsellor_id]
     );
-    if (!slot || slot.status !== 'available' || new Date(slot.start_time).getTime() <= Date.now()) {
+    if (!slot || slot.status !== 'available') {
       await conn.rollback();
       return sendError(res, 'That time is no longer available', 409);
     }
@@ -686,7 +719,8 @@ async function createSession(req, res) {
     const [[appointment]] = await pool.query(
       `SELECT a.id, a.status, st.user_id AS student_user_id, c.user_id AS counsellor_user_id,
           cs.id AS session_id, cs.room_id, cs.ended_at,
-          s.start_time, s.end_time
+          UTC_TIMESTAMP() >= DATE_SUB(s.start_time, INTERVAL 10 MINUTE)
+            AND UTC_TIMESTAMP() < s.end_time AS session_is_open
        FROM appointments a
        JOIN students st ON st.id = a.student_id
        JOIN counsellors c ON c.id = a.counsellor_id
@@ -703,10 +737,7 @@ async function createSession(req, res) {
       return sendError(res, 'The appointment must be approved before joining a session', 409);
     }
     if (appointment.ended_at) return sendError(res, 'This session has ended', 409);
-    const appointmentStart = new Date(appointment.start_time).getTime();
-    const appointmentEnd = new Date(appointment.end_time).getTime();
-    const now = Date.now();
-    if (now < appointmentStart - 10 * 60 * 1000 || now >= appointmentEnd) {
+    if (!appointment.session_is_open) {
       return sendError(res, 'The session opens 10 minutes before the appointment and closes at its scheduled end', 409);
     }
 
@@ -725,6 +756,8 @@ async function createSession(req, res) {
     }
 
     const iceServers = [{ urls: config.webrtc.stunUrl }];
+    iceServers.push(...await createCloudflareTurnIceServers());
+    iceServers.push(...await createMeteredTurnIceServers());
     if (config.webrtc.turnUrl) {
       iceServers.push({
         urls: config.webrtc.turnUrl,
@@ -804,7 +837,7 @@ async function getAdminSummary(req, res) {
     const [[users]] = await pool.query('SELECT COUNT(*) AS total FROM users');
     const [[pending]] = await pool.query("SELECT COUNT(*) AS total FROM appointments WHERE status = 'pending'");
     const [[appointments]] = await pool.query('SELECT COUNT(*) AS total FROM appointments');
-    const [[slots]] = await pool.query("SELECT COUNT(*) AS total FROM availability_slots WHERE status = 'available' AND start_time > NOW()");
+    const [[slots]] = await pool.query("SELECT COUNT(*) AS total FROM availability_slots WHERE status = 'available' AND end_time > UTC_TIMESTAMP()");
     const [[audit]] = await pool.query('SELECT COUNT(*) AS total FROM audit_logs');
     res.json({ success: true, summary: { users: users.total, pendingAppointments: pending.total, appointments: appointments.total, openSlots: slots.total, auditEvents: audit.total } });
   } catch (err) {
@@ -1618,7 +1651,7 @@ async function getCounsellorSchedule(req, res) {
        FROM availability_slots s
        JOIN counsellors c ON c.id = s.counsellor_id
        JOIN users u ON u.id = c.user_id
-       WHERE u.role = 'counsellor' AND s.start_time >= NOW()
+       WHERE u.role = 'counsellor' AND s.end_time > UTC_TIMESTAMP()
        ORDER BY s.start_time ASC LIMIT 500`
     );
     res.json({ success: true, schedule: rows });

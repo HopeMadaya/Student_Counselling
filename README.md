@@ -61,6 +61,18 @@ npm run dev
 
 Client runs on http://localhost:5173
 
+### Testing from a phone on the local network
+
+Browser camera and microphone access requires HTTPS outside localhost. The Vite development server can use a local certificate and proxies `/api` and `/socket.io` to the backend:
+
+```powershell
+$env:UCU_LOCAL_TLS_PFX = "C:\path\to\local-server.pfx"
+$env:UCU_LOCAL_TLS_PASSPHRASE_FILE = "C:\path\to\pfx-passphrase.txt"
+node .\node_modules\vite\bin\vite.js --host 192.168.1.20 --port 5174
+```
+
+Replace the example address with the computer's trusted LAN IP. In development the API binds to localhost; only the Vite frontend is exposed on the selected LAN interface. Set the backend's `CLIENT_URL` to the exact HTTPS origin (for example, `https://192.168.1.20:5174`) and restart it. Keep the PFX and passphrase private; share only the public CA certificate. Install and trust the local CA certificate on the test phone, open the HTTPS URL while the phone and computer are on the same trusted Wi-Fi, and remove that CA from the phone after testing. Do not expose this development server or its certificate through a public tunnel.
+
 ## Hosted deployment (Vercel + Render)
 
 The root `render.yaml` configures the API as an always-on Render web service. Import the GitHub repository into Render and review the service plan and current price before creating it. Import `frontend/` as the Vercel project root; its `vercel.json` supports client-side routes.
@@ -90,19 +102,20 @@ Test provider connectivity and delivery to an inbox you control with `npm run em
 Implemented workflows:
 
 - Student, counsellor, and administrator workspaces with role-based access.
-- Student counsellor discovery with name/department and support-category filters, availability lookup, appointment requests, cancellation, and counsellor-approved rescheduling.
-- Transactional slot reservation and release to prevent two students booking the same slot.
+- Student counsellor discovery with name/department and support-category filters, availability lookup, 60-minute appointment requests at the selected start time, cancellation, and counsellor-approved rescheduling.
+- Transactional reservation of the selected hour; unused portions of the counsellor's availability window remain available for other bookings.
 - Counsellor department, office, specialization, bio, and accepting-appointments profile; availability publishing/blocking; appointment review; and completion tracking.
 - Separate IT System Admin and Counsellor Manager workspaces, assigned through the Admin Department field on admin accounts.
 - System Admin account management, aggregate analytics, API/database health, login-attempt auditing classified across students, counsellors, admins, and unlinked emails, account-status reports, and suspicious-login review. Appointment outcomes drill down to source records with counsellor, schedule, status, appointment timestamps, and session timestamps, but no student identity. Login attempts are retained for 180 days; review flags use five failures for one account/IP pair or ten failures across at least three accounts from one IP within 15 minutes.
 - Counsellor Manager counsellor-request review, account status, professional profiles, schedules, and date-filtered counsellor performance analytics with session, duration, and appointment-outcome drill-downs. Appointment records include involved accounts, student contact details, scheduled times, statuses, and appointment/session timestamps.
+- Counsellors can request accounts from the sign-in page using **Request access**. Submit one request per counsellor; an authorized Counsellor Manager must approve each request before the counsellor can sign in. Approved counsellors then publish availability before students can book them.
 - Counsellor Managers can see student names and contact details in operational appointment drill-downs, but not appointment reasons, notes, or counselling content. System Admin appointment drill-downs exclude student identity.
 - The seeded `admin@ucu.ac.ug` account is assigned to IT. Other unassigned admins temporarily retain legacy full access until classified. Keep at least one active IT or unassigned admin before assigning the remaining admins to Counselling.
 - Admins are not publicly self-registered. An IT System Admin can open the protected `/admin-signup` page from the dashboard to create a fresh IT or Counselling admin account, or promote an existing active, email-verified account. New accounts are active immediately after IT confirms the staff member’s identity; share their initial password through a secure channel.
-- Counsellor account requests require authorized staff approval; approval does not currently email the applicant.
-- Recipient-scoped real-time in-app notifications and live availability refresh.
+- Counsellor applicants must be notified through an approved staff contact channel after their request is approved; the system does not currently email approval decisions.
+- Recipient-scoped real-time in-app notifications, live availability refresh, and student appointment-status refresh when a counsellor reviews a request.
 - Appointment-scoped WebRTC signaling for voice-only or video sessions, with browser microphone/camera controls; both participants use the call type chosen by the first person to join. Sessions open 10 minutes before their appointment and end at the scheduled end. Media is not recorded; session metadata is stored.
-- Appointment request, approval/decline, cancellation, and reschedule request/decision emails are attempted synchronously for both the student and counsellor. They include appointment status and schedule only, never counselling reasons or notes. Delivery outcomes are recorded in `email_logs` and shown after the action; configure SMTP for delivery.
+- Appointment request, approval/decline, cancellation, and reschedule request/decision emails are attempted synchronously for both the student and counsellor. Confirmed appointments receive email reminders approximately 30 and 10 minutes before their start; retries target only participant addresses that have not yet received that reminder. Emails include appointment status and schedule only, never counselling reasons or notes. Delivery outcomes are recorded in `email_logs`; configure SMTP for delivery.
 - Student self-registration asks only for name, email, and password, then creates an unverified student profile and sends a one-click email confirmation link. Student number and study details are not required to complete signup; students can request a replacement confirmation link from signup or login.
 - JWT authentication in HttpOnly cookies and bcrypt password hashing.
 
@@ -110,9 +123,11 @@ Deployment and integration boundaries:
 
 - In-app notifications appear in real time. Appointment workflow emails use the configured SMTP provider; FCM push delivery is not wired up.
 - STUN is configured by default. Configure `TURN_URL`, `TURN_USERNAME`, and `TURN_CREDENTIAL` for networks that require a relay.
+- Cloudflare Realtime TURN is also supported: configure `CLOUDFLARE_TURN_KEY_ID` and `CLOUDFLARE_TURN_API_TOKEN` on the backend. The backend requests short-lived ICE credentials only when an authorized participant opens a call; never put the TURN key or API token in the frontend or commit them. `CLOUDFLARE_TURN_CREDENTIAL_TTL_SECONDS` defaults to four hours and must be no more than 48 hours. Cloudflare currently lists 1,000 GB of TURN usage free, then $0.05/GB; confirm current pricing before use. Prefer these short-lived credentials over the legacy static `TURN_USERNAME`/`TURN_CREDENTIAL`, which are exposed to authorized browsers when a call starts.
+- Metered TURN can be configured with `METERED_TURN_DOMAIN` (the hostname shown under Developers, without `https://`) and `METERED_TURN_API_KEY` (the API key for the TURN credential). The backend requests the ICE server array only for authorized call participants; keep the API key server-side and out of the frontend and source control. Allow up to two minutes for newly created credentials to propagate.
 - Local development uses HTTP on localhost. Production must terminate HTTPS/TLS 1.3 at a configured reverse proxy before exposing credentials or media workflows.
 - Student email confirmation verifies control of the supplied login email, not current university enrollment; enrollment and staff-role verification require an approved UCU identity provider or authorized roster integration. Configure a real SMTP provider for delivery (Ethereal only captures preview mail); `cd backend && npm run email:test -- recipient@example.com` verifies SMTP connectivity and recipient acceptance. Use a provider-authorized `EMAIL_FROM`, or leave it unset to use `SMTP_USER`. Administrator MFA shown in design diagrams is not implemented.
-- Recurring weekly availability, password recovery, automated reminder dispatch, and formal SUS/penetration/stress testing remain future work.
+- Recurring weekly availability, password recovery, and formal SUS/penetration/stress testing remain future work.
 - Use only synthetic or approved test data until institutional privacy, access-control, and deployment requirements have been reviewed.
 
 ## Colour Palette

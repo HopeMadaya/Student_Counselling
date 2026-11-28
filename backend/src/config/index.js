@@ -1,7 +1,13 @@
 require('dotenv').config();
 
+const env = process.env.NODE_ENV || 'development';
+const cloudflareTurnCredentialTtlSeconds = process.env.CLOUDFLARE_TURN_CREDENTIAL_TTL_SECONDS
+  ? parseInt(process.env.CLOUDFLARE_TURN_CREDENTIAL_TTL_SECONDS, 10)
+  : 4 * 60 * 60;
+
 module.exports = {
-  env: process.env.NODE_ENV || 'development',
+  env,
+  host: process.env.HOST || (env === 'production' ? '0.0.0.0' : '127.0.0.1'),
   port: parseInt(process.env.PORT, 10) || 5000,
   clientUrl: process.env.CLIENT_URL || 'http://localhost:5173',
   db: {
@@ -33,6 +39,11 @@ module.exports = {
     turnUrl: process.env.TURN_URL || '',
     turnUsername: process.env.TURN_USERNAME || '',
     turnCredential: process.env.TURN_CREDENTIAL || '',
+    cloudflareTurnKeyId: process.env.CLOUDFLARE_TURN_KEY_ID || '',
+    cloudflareTurnApiToken: process.env.CLOUDFLARE_TURN_API_TOKEN || '',
+    cloudflareTurnCredentialTtlSeconds,
+    meteredTurnDomain: process.env.METERED_TURN_DOMAIN || '',
+    meteredTurnApiKey: process.env.METERED_TURN_API_KEY || '',
   },
   rateLimit: {
     windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS, 10) || 15 * 60 * 1000,

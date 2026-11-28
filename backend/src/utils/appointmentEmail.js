@@ -81,6 +81,7 @@ async function sendAppointmentStatusEmails({
   scheduledEndTime,
   proposedStartTime,
   proposedEndTime,
+  skipSentRecipients = false,
 }) {
   const eventDetails = emailEvents[event];
   if (!eventDetails) throw new Error(`Unsupported appointment email event: ${event}`);
@@ -94,6 +95,25 @@ async function sendAppointmentStatusEmails({
     { email: student.email, firstName: student.firstName },
     { email: counsellor.email, firstName: counsellor.firstName },
   ];
+  const sentRecipients = new Set();
+  if (skipSentRecipients) {
+    const [sentRows] = await pool.query(
+      `SELECT recipient_email
+       FROM email_logs
+       WHERE related_type = 'appointment'
+         AND related_id = ?
+         AND template = ?
+         AND status = 'sent'
+         AND LOWER(recipient_email) IN (?, ?)`,
+      [
+        appointmentId,
+        `appointment_${event}`,
+        recipients[0].email.toLowerCase(),
+        recipients[1].email.toLowerCase(),
+      ]
+    );
+    for (const row of sentRows) sentRecipients.add(String(row.recipient_email).toLowerCase());
+  }
 
   let transporter;
   let transportError = null;
@@ -107,6 +127,10 @@ async function sendAppointmentStatusEmails({
   let failedCount = 0;
   try {
     for (const recipient of recipients) {
+      if (sentRecipients.has(recipient.email.toLowerCase())) {
+        sentCount += 1;
+        continue;
+      }
       const subject = `UCU Tele-Counselling: ${eventDetails.subject}`;
       let status = 'failed';
       let errorMessage = transportError ? transportError.message : null;

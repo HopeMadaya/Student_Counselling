@@ -1,6 +1,8 @@
 import axios from 'axios';
 
-const defaultApiUrl = `${window.location.protocol}//${window.location.hostname}:5000/api`;
+const defaultApiUrl = import.meta.env.DEV
+  ? `${window.location.origin}/api`
+  : `${window.location.protocol}//${window.location.hostname}:5000/api`;
 const apiUrl = import.meta.env.VITE_API_URL || defaultApiUrl;
 export const apiOrigin = new URL(apiUrl).origin;
 

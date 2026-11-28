@@ -36,6 +36,7 @@ export interface Appointment {
   studentNotes: string | null;
   startTime: string;
   endTime: string;
+  isUpcoming: 0 | 1;
   counsellorId: number;
   changeRequestId: number | null;
   proposedSlotId: number | null;
@@ -308,7 +309,7 @@ export const workspaceService = {
     const { data } = await api.get('/workspace/appointments');
     return data.appointments as Appointment[];
   },
-  async requestAppointment(payload: { slotId: number; reasonCategory: string; studentNotes: string }) {
+  async requestAppointment(payload: { slotId: number; startTime: string; reasonCategory: string; studentNotes: string }) {
     const { data } = await api.post('/workspace/appointments', payload);
     return data as AppointmentMutationResult & { appointmentId: number };
   },
@@ -447,7 +448,8 @@ export const workspaceService = {
 };
 
 export function formatDateTime(value: string) {
-  const date = new Date(`${value.replace(' ', 'T')}Z`);
+  const dateValue = /(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? value : `${value.replace(' ', 'T')}Z`;
+  const date = new Date(dateValue);
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 }
 

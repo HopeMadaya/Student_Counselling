@@ -48,3 +48,13 @@ services:
         sync: false
       - key: TURN_CREDENTIAL
         sync: false
+      - key: CLOUDFLARE_TURN_KEY_ID
+        sync: false
+      - key: CLOUDFLARE_TURN_API_TOKEN
+        sync: false
+      - key: CLOUDFLARE_TURN_CREDENTIAL_TTL_SECONDS
+        value: "14400"
+      - key: METERED_TURN_DOMAIN
+        sync: false
+      - key: METERED_TURN_API_KEY
+        sync: false

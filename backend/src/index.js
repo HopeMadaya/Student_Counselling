@@ -119,8 +119,8 @@ io.on('connection', (socket) => {
          JOIN availability_slots s ON s.id = a.slot_id
          WHERE a.id = ? AND a.status IN ('confirmed', 'rescheduled')
            AND (st.user_id = ? OR c.user_id = ?)
-           AND NOW() >= DATE_SUB(s.start_time, INTERVAL 10 MINUTE)
-           AND NOW() < s.end_time
+           AND UTC_TIMESTAMP() >= DATE_SUB(s.start_time, INTERVAL 10 MINUTE)
+           AND UTC_TIMESTAMP() < s.end_time
            AND cs.ended_at IS NULL`,
         [appointmentId, socket.data.user.id, socket.data.user.id]
       );
@@ -166,7 +166,7 @@ io.on('connection', (socket) => {
   });
 });
 
-server.listen(config.port, () => {
+server.listen(config.port, config.host, () => {
   void pruneExpiredLoginAttempts();
   console.log(`🚀 Server running on port ${config.port} [${config.env}]`);
   console.log(`   Client URL: ${config.clientUrl}`);

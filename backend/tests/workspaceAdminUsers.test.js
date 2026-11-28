@@ -17,6 +17,8 @@ const {
   getCounsellorProfiles,
   getCounsellorSchedule,
   reviewCounsellorApplication,
+  getCounsellors,
+  getAvailableSlots,
   getAppointments,
 } = require('../src/controllers/workspaceController');
 
@@ -168,6 +170,19 @@ describe('admin user management', () => {
     expect(pool.query.mock.calls[0][0]).toContain('NULL AS studentEmail');
   });
 
+  test('includes a database-clock upcoming flag in appointment listings', async () => {
+    const appointments = [{ id: 1, isUpcoming: 0 }];
+    pool.query.mockResolvedValueOnce([appointments]);
+    const response = createResponse();
+
+    await getAppointments({
+      user: { id: 12, role: 'student' },
+    }, response);
+
+    expect(pool.query.mock.calls[0][0]).toContain('s.start_time > UTC_TIMESTAMP() AS isUpcoming');
+    expect(response.json.mock.calls[0][0].appointments).toEqual(appointments);
+  });
+
   test('does not expose appointment records to IT admins', async () => {
     const response = createResponse();
 
@@ -193,6 +208,20 @@ describe('admin user management', () => {
     expect(pool.query.mock.calls[1][0]).not.toMatch(/notes|student/i);
     expect(profilesResponse.json.mock.calls[0][0].counsellors).toEqual([]);
     expect(scheduleResponse.json.mock.calls[0][0].schedule).toEqual([]);
+  });
+
+  test('only exposes verified counsellors and their availability to students', async () => {
+    pool.query
+      .mockResolvedValueOnce([[]])
+      .mockResolvedValueOnce([[]]);
+    const counsellorsResponse = createResponse();
+    const slotsResponse = createResponse();
+
+    await getCounsellors({}, counsellorsResponse);
+    await getAvailableSlots({ query: { counsellorId: '3' } }, slotsResponse);
+
+    expect(pool.query.mock.calls[0][0]).toContain('u.is_verified = 1');
+    expect(pool.query.mock.calls[1][0]).toContain('u.is_verified = 1');
   });
 
   test('prevents assigning the last active IT admin to Counselling', async () => {
