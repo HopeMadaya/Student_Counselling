@@ -75,7 +75,7 @@ Replace the example address with the computer's trusted LAN IP. In development t
 
 ## Hosted deployment (Vercel + Render)
 
-The root `render.yaml` configures the API as an always-on Render web service. Import the GitHub repository into Render and review the service plan and current price before creating it. Import `frontend/` as the Vercel project root; its `vercel.json` supports client-side routes.
+The root `render.yaml` configures the API on Render's free web-service plan. Free services spin down after 15 minutes without traffic, so the first request after idle can be delayed. Render's free plan blocks outbound SMTP, so email verification, appointment notifications, and reminders will not be delivered from this deployment. This is suitable only for a synthetic-data presentation; use an always-on paid service and a supported email delivery path for reliable operation. Import the GitHub repository into Render and review the service plan before creating it. Import `frontend/` as the Vercel project root; its `vercel.json` supports client-side routes.
 
 Use a managed MySQL service for production, not a local XAMPP instance. Set the database host, port, user, password, database, and provider CA certificate (`DB_SSL_CA`) in Render's environment settings. The API uses the CA certificate to verify the TLS connection. Configure `CLIENT_URL` to the exact deployed frontend origin, and set Vercel's `VITE_API_URL` to `https://<render-service-host>/api`.
 

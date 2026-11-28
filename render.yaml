@@ -3,7 +3,7 @@ services:
     name: ucu-tele-counselling-api
     runtime: node
     rootDir: backend
-    plan: 0.5c-512mb
+    plan: free
     buildCommand: npm ci
     startCommand: npm start
     healthCheckPath: /api/health
